@@ -1,15 +1,36 @@
 package hai704i.onboarding;
 
-/** Bounded retry with growing delays. */
 final class Retry {
     private Retry() { }
 
-    /**
-     * At most 3 attempts. Wait 500 ms then 1000 ms.
-     * Retry only on ServiceUnreachable or on a 5xx ServiceRefused.
-     */
+    private static final int MAX_ATTEMPTS = 3;
+    private static final long[] DELAYS_MS = {500, 1000};
+
     static void run(Runnable action) {
-        // TODO 3B: for now a single attempt
-        action.run();
+        for (int attempt = 1; ; attempt++) {
+            try {
+                action.run();
+                return;
+            } catch (RuntimeException e) {
+                if (!isTransient(e) || attempt == MAX_ATTEMPTS) {
+                    throw e;
+                }
+                pause(DELAYS_MS[attempt - 1]);
+            }
+        }
+    }
+
+    static boolean isTransient(RuntimeException e) {
+        return e instanceof ServiceUnreachable
+                || (e instanceof ServiceRefused refused && refused.status() >= 500);
+    }
+
+    private static void pause(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("retry interrupted", interrupted);
+        }
     }
 }
