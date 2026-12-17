@@ -26,12 +26,27 @@ public class OnboardingService {
         String id = e.matricule();
         // One new key per onboarding request
         String key = UUID.randomUUID().toString();
-        // TODO 2 (saga) and TODO 3C (fallback).
-        // This naive version only chains the calls. It has no compensation: improve it.
-        // Use compensate(...) below and throw OnboardingFailed.
         employees.create(e, key);
-        payroll.open(id, e.salaireMensuel());
-        return new OnboardingResult(id, "COMPLETED", equipment.assign(id));
+
+        try {
+            Retry.run(() -> payroll.open(id, e.salaireMensuel()));
+        } catch (ServiceRefused | ServiceUnreachable failure) {
+            compensate("close payroll account " + id, () -> payroll.close(id));
+            compensate("delete employee " + id, () -> employees.delete(id));
+            throw new OnboardingFailed("payroll failed: " + failure.getMessage(), Retry.isTransient(failure));
+        }
+
+        try {
+            return new OnboardingResult(id, "COMPLETED", equipment.assign(id));
+        } catch (ServiceRefused | ServiceUnreachable failure) {
+            if (Retry.isTransient(failure)) {
+                log.warn("equipment unavailable for {}: {}", id, failure.getMessage());
+                return new OnboardingResult(id, "EQUIPMENT_PENDING", null);
+            }
+            compensate("close payroll account " + id, () -> payroll.close(id));
+            compensate("delete employee " + id, () -> employees.delete(id));
+            throw new OnboardingFailed("equipment refused: " + failure.getMessage(), false);
+        }
     }
 
     /** A failing compensation must not stop the next ones. */
