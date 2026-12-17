@@ -18,7 +18,11 @@ public class EquipmentClient {
 
     /** POST /api/v1/assignments. Returns the laptop identifier. */
     public String assign(String employeeId) {
-        // TODO 1C
-        throw new UnsupportedOperationException("TODO 1C");
+        Assignment assignment = Remote.call("equipment", () -> client.post()
+                .uri("/api/v1/assignments")
+                .body(new Request(employeeId))
+                .retrieve()
+                .body(Assignment.class));
+        return assignment.laptopId();
     }
 }
