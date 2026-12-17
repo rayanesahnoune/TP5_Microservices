@@ -21,7 +21,12 @@ public class ClientFactory {
     }
 
     public RestClient create(String baseUrl) {
-        // TODO 3A: add a connect and read timeout (see ClientEmploye in Lab 3)
-        return builder.clone().baseUrl(baseUrl).build();
+        HttpClientSettings settings = HttpClientSettings.defaults()
+                .withConnectTimeout(timeout)
+                .withReadTimeout(timeout);
+        return builder.clone()
+                .baseUrl(baseUrl)
+                .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(settings))
+                .build();
     }
 }
